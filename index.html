@@ -181,7 +181,7 @@ const nice=sd=>new Date(sd+"T00:00:00").toLocaleDateString([],{weekday:"short",d
 const mm=m=>p2(Math.floor(m/60)%24)+":"+p2(m%60);
 const nf=s=>String(s||"").toUpperCase().replace(/\s+/g,"");
 const nr=s=>{s=nf(s);return /^[A-Z0-9]{2}[A-Z]{3}$/.test(s)?s.slice(0,2)+"-"+s.slice(2):s};
-let F={},I={},R={},CU={F:{},I:{},R:{},S:[],X:{},E:{},O:{},H:[],W:{}};
+let F={},I={},R={},CU={F:{},I:{},R:{},S:[],X:{},E:{},O:{},H:[],W:{},RD:[],FD:[],FA:{}};
 FL.split(",").forEach(x=>{const a=x.split(":");F[a[0]]=a[1]});
 IA.split(";").forEach(x=>{const a=x.split(":");const b=a[1].split("|");I[a[0]]=b[0]+" - "+b[1]});
 RG.split(",").forEach(x=>{const a=x.split(":");R[a[0]]=[a[1],a[2]==="C"?"Cargo":"Passenger"]});
@@ -279,7 +279,7 @@ async function init(){
  if(mt)Object.assign(S.mt,mt);
  const fresh=!mt;
  if(S.mt.theme&&S.mt.theme!=="auto"&&document.documentElement.setAttribute)document.documentElement.setAttribute("data-theme",S.mt.theme);
- if(cu)CU=Object.assign({F:{},I:{},R:{},S:[],X:{},E:{},O:{},H:[],W:{}},cu);
+ if(cu)CU=Object.assign({F:{},I:{},R:{},S:[],X:{},E:{},O:{},H:[],W:{},RD:[],FD:[],FA:{}},cu);
  let dirty=false;
  if(!S.mt.migrated){
   S.mt.migrated=1;dirty=true;
@@ -295,9 +295,11 @@ async function init(){
  rows=rows.filter(e=>e&&typeof e==="object").map(norm);
  S.data=rows;
  Object.assign(F,CU.F);Object.assign(I,CU.I);Object.assign(R,CU.R);
+ (CU.RD||[]).forEach(k=>{delete R[k]});(CU.FD||[]).forEach(k=>{delete F[k]});
  if(dirty){await bulk(rows);await save();await saveMt()}
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  await checkAccess();
+ {const rc=S.mt.cur;if(!S.lock&&rc&&sdef(rc.id)&&isRunning(rc.id,rc.sd)){S.cur={id:rc.id,sd:rc.sd};S.tab="shift"}}
  S.ready=true;try{S.persist=await navigator.storage.persisted()}catch(e){}render();setTimeout(checkUpdate,4000);
  setTimeout(()=>{const sp=$("#splash");sp.style.opacity=0;setTimeout(()=>sp.remove&&sp.remove(),500)},900);
  if(S.mt.cloud)setTimeout(()=>cloudSync(false),2500);
@@ -353,18 +355,20 @@ function newWork(id,sd){
  if(id){S.D.shift=id;S.D.sd=sd}
  go("add");
 }
-function start(id,sd){S.pick="";S.cur={id,sd};S.tab="shift";S.addK=null;render();scrollTo(0,0)}
+function start(id,sd){S.pick="";S.cur={id,sd};S.mt.cur={id,sd};saveMt();S.tab="shift";S.addK=null;render();scrollTo(0,0)}
 function go(t){S.tab=t;if(t==="add"&&!S.D)S.D=blank();render();scrollTo(0,0)}
 function render(){
  if(!S.ready)return;
  try{
   if(S.lock){$("#nav").innerHTML="";$("#fab").innerHTML="";$("#app").innerHTML=lockScreen();return}
   if(!S.cur){$("#nav").innerHTML="";$("#fab").innerHTML="";$("#app").innerHTML=gate();return}
-  $("#nav").innerHTML=[["shift","⏱️","Shift"],["home","📊","Dashboard"],["hist","🗂️","History"],["set","⚙️","Data"],["about","ℹ️","About"]].map(a=>`<button class="${S.tab===a[0]?"on":""}" onclick="go('${a[0]}')"><span>${a[1]}</span>${a[2]}</button>`).join("");
-  $("#fab").innerHTML=["add","about","set"].includes(S.tab)?"":`<button onclick="newWork()" aria-label="Add work">＋</button>`;
-  $("#app").innerHTML=({shift:shiftTab,home,add,hist,set,about})[S.tab]();
+  $("#nav").innerHTML=[["shift","⏱️","Shift"],["home","📊","Dashboard"],["hist","🗂️","History"],["set","⚙️","Data"],["about","ℹ️","About"]].map(a=>`<button class="${((S.tab==="regs"||S.tab==="flts")?"set":S.tab)===a[0]?"on":""}" onclick="go('${a[0]}')"><span>${a[1]}</span>${a[2]}</button>`).join("");
+  $("#fab").innerHTML=["add","about","set","regs","flts"].includes(S.tab)?"":`<button onclick="newWork()" aria-label="Add work">＋</button>`;
+  $("#app").innerHTML=({shift:shiftTab,home,add,hist,set,about,regs:regsPage,flts:fltsPage})[S.tab]();
   if(S.tab==="hist")histList();
   if(S.tab==="about")loadCodes();
+  if(S.tab==="regs")regList();
+  if(S.tab==="flts")fltList();
  }catch(err){$("#app").innerHTML=`<div class="card"><b>Something went wrong</b><div class="meta">${esc(err.message)}</div></div>`}
 }
 setInterval(()=>{if(S.cur&&(S.tab==="shift"||S.tab==="home")&&!S.view&&!S.addK)render()},60000);
@@ -382,9 +386,9 @@ function gate(){
  <h1>Select your shift</h1>
  ${tip}${backupBanner()}${runningCards()}
  <label>Shift date</label><div class="chips" style="margin-bottom:8px">${chip(td,"Today")}${chip(yd,"Yesterday")}</div><input type="date" value="${esc(d0)}" onchange="S.gd=this.value;render()">
- <h2>Choose shift</h2><div class="sgrid">${list.map(s=>{const n=cnt(s[0]);return `<div class="sbtn ${p===s[0]?"sel":""}" onclick="S.pick='${esc(s[0])}';render()"><b>${esc(s[1]||s[0])}</b><span>${mm(s[2])}–${mm(s[3])}</span>${isRunning(s[0],d0)?'<div class="live">● Running</div>':""}${otOf(s[0],d0)?`<div>${otTag(otOf(s[0],d0))}</div>`:""}<div class="meta">${n?n+" work"+(n===1?"":"s"):"empty"}</div><div class="row" style="margin-top:8px"><span class="chip sm" onclick="event.stopPropagation();editShift('${esc(s[0])}','${d0}')">Edit</span><span class="chip sm" style="color:#d33" onclick="event.stopPropagation();delShift('${esc(s[0])}')">Delete</span></div></div>`}).join("")}</div>
+ <h2>Choose shift</h2><div class="sgrid">${list.map(s=>{const n=cnt(s[0]);return `<div class="sbtn ${p===s[0]?"sel":""}" onclick="S.pick='${esc(s[0])}';render()"><b>${esc(s[1]||s[0])}</b><span>${mm(s[2])}–${mm(s[3])}</span>${runSd(s[0])?`<div class="live">● Running${runSd(s[0])!==d0?" · "+nice(runSd(s[0])):""}</div>`:""}${otOf(s[0],d0)?`<div>${otTag(otOf(s[0],d0))}</div>`:""}<div class="meta">${n?n+" work"+(n===1?"":"s"):"empty"}</div><div class="row" style="margin-top:8px"><span class="chip sm" onclick="event.stopPropagation();editShift('${esc(s[0])}','${d0}')">Edit</span><span class="chip sm" style="color:#d33" onclick="event.stopPropagation();delShift('${esc(s[0])}')">Delete</span></div></div>`}).join("")}</div>
  <button class="btn sec" onclick="S.addK='sh';render()">＋ New shift</button>${S.addK==="sh"||S.addK==="esh"?addPanel():""}
- <div class="savebar" style="bottom:0;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))"><button class="btn" ${p?"":"disabled"} onclick="S.pick&&start(S.pick,'${d0}')">${p?"Open shift · "+esc(shName(p)):"Select a shift to continue"}</button></div>`;
+ <div class="savebar" style="bottom:0;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))"><button class="btn" ${p?"":"disabled"} onclick="openPicked('${d0}')">${p?"Open shift · "+esc(shName(p)):"Select a shift to continue"}</button></div>`;
 }
 function shiftTab(){
  const c=S.cur,s=sdef(c.id)||[c.id,c.id,0,1440],running=isRunning(c.id,c.sd),ot=otOf(c.id,c.sd);
@@ -395,7 +399,7 @@ function shiftTab(){
  return `${backupBanner()}<div class="ban ${running?"on":"idle"}"><div class="row sp"><b>${running?"● Running":"Not running"}${otTag(ot)}</b><span>${list.length} work${list.length===1?"":"s"}</span></div><div class="big2">${esc(shName(c.id))}</div><div>Planned ${mm(s[2])}–${mm(s[3])}${endTxt} · ${nice(c.sd)}</div>
   <div class="row" style="flex-wrap:wrap">${main}</div>
   <div class="row" style="flex-wrap:wrap"><button class="bb ${ot?"yel":""}" onclick="addOT(1)">Extend +1</button>${ot?`<button class="bb" onclick="addOT(-1)">−1</button><button class="bb" onclick="clearOT()">Clear</button>`:""}</div>
-  <div class="row" style="flex-wrap:wrap"><button class="bb" onclick="editShift('${esc(c.id)}','${c.sd}')">Edit shift</button><button class="bb" onclick="delShift('${esc(c.id)}')">Delete shift</button><button class="bb" onclick="repOpen('${c.sd}','${esc(c.id)}')">🖨 Report</button><button class="bb" onclick="S.cur=null;S.addK=null;render()">Change shift</button></div></div>
+  <div class="row" style="flex-wrap:wrap"><button class="bb" onclick="editShift('${esc(c.id)}','${c.sd}')">Edit shift</button><button class="bb" onclick="delShift('${esc(c.id)}')">Delete shift</button><button class="bb" onclick="repOpen('${c.sd}','${esc(c.id)}')">🖨 Report</button><button class="bb" onclick="changeShift()">Change shift</button></div></div>
   ${S.addK==="esh"?addPanel():""}
   ${S.mt.cloud&&S.msg?`<div class="meta" style="margin:0 4px 8px">☁ ${esc(S.msg)}</div>`:""}
   ${tc.length?`<div class="chips" style="margin-bottom:12px">${tc.map(a=>`<span class="tag" style="background:${COL[a[0]]||"#666"};font-size:13px;padding:5px 12px">${esc(a[0])} · ${a[1]}</span>`).join("")}</div>`:""}
@@ -433,7 +437,7 @@ function sug(k){
  const keys=Object.keys(map);let m=[];
  if(q){m=keys.filter(x=>x.startsWith(q));if(m.length<8)m=m.concat(keys.filter(x=>!x.startsWith(q)&&x.includes(q)));m=m.slice(0,8)}
  else m=recent(isF?"flight":"reg").slice(0,6);
- const sub=x=>isF?(F[x]?F[x]+" · "+(I[F[x]]||""):""):(R[x]?R[x][0]+" · "+R[x][1]:"");
+ const sub=x=>isF?(F[x]?F[x]+" · "+(I[F[x]]||""):""):(R[x]?R[x][0]+" · "+R[x][1]+(R[x][2]?" · "+R[x][2]:""):"");
  let h=m.map(x=>`<button onclick="pick('${k}','${x}')"><b>${esc(x)}</b> <small>${esc(sub(x))}</small></button>`).join("");
  if(q&&!map[q])h+=`<button class="new" onclick="openAdd('${k}')">＋ Add “${esc(q)}” as new ${isF?"flight":"registration"}</button>`;
  $("#sg_"+k).innerHTML=h;
@@ -454,7 +458,7 @@ function addPanel(){
   return `<div class="panel"><label>Edit shift</label><label>Shift name</label><input id="e0" value="${esc(s0[1]||e.id)}" placeholder="e.g. Morning"><div class="two"><div><label>Start</label>${t24("e1",mm(ss[2]),"e1")}</div><div><label>End</label>${t24("e2",mm(ss[3]),"e2")}</div></div>${e.sd?`<label>Apply times to</label><select id="e3"><option value="day">This day only (${nice(e.sd)})</option><option value="all">All days</option></select>`:`<div class="meta" style="margin-top:6px">Times apply to all days.</div>`}<button class="btn" onclick="saveEsh()">Save shift</button>${has?`<button class="btn sec" onclick="resetDay()">Reset this day to normal</button>`:""}<button class="btn sec" style="color:#d33" onclick="delShift('${esc(e.id)}')">Delete shift</button><button class="btn sec" onclick="S.addK=null;render()">Cancel</button></div>`}
  if(k==="fl"||k==="fl2")return `<div class="panel"><label>New flight ${esc(D[k])}</label><label>Destination IATA code</label><input id="ad1" maxlength="4" placeholder="e.g. LHR" autocapitalize="characters" value="${esc(k==="fl"?D.iata:D.iata2)}" oninput="this.value=this.value.toUpperCase();const c=I[this.value];if(c){$('#ad2').value=c.split(' - ')[0];$('#ad3').value=c.split(' - ')[1]||''}"><div class="two"><div><label>City</label><input id="ad2"></div><div><label>Country</label><input id="ad3"></div></div><button class="btn" onclick="saveFl()">Save flight</button><button class="btn sec" onclick="S.addK=null;render()">Cancel</button></div>`;
  const types=[...new Set(Object.values(R).map(r=>r[0]).filter(Boolean))].sort();
- return `<div class="panel"><label>New registration ${esc(D.reg)}</label><label>Aircraft type</label><select id="ad1" onchange="$('#ad4').style.display=this.value==='_'?'block':'none'">${types.map(t=>`<option>${esc(t)}</option>`).join("")}<option value="_">Other…</option></select><input id="ad4" placeholder="Type, e.g. A321neo" style="display:none;margin-top:6px"><label>Role</label><select id="ad2"><option>Passenger</option><option>Cargo</option></select><button class="btn" onclick="saveReg()">Save registration</button><button class="btn sec" onclick="S.addK=null;render()">Cancel</button></div>`;
+ return `<div class="panel"><label>New registration ${esc(D.reg)}</label><label>Aircraft type</label><select id="ad1" onchange="$('#ad4').style.display=this.value==='_'?'block':'none'">${types.map(t=>`<option>${esc(t)}</option>`).join("")}<option value="_">Other…</option></select><input id="ad4" placeholder="Type, e.g. A321neo" style="display:none;margin-top:6px"><label>Role</label><select id="ad2"><option>Passenger</option><option>Cargo</option></select><label>Airline name</label><input id="ad5" list="dl_air" placeholder="e.g. Qatar Airways" autocomplete="off">${dlAir()}<button class="btn" onclick="saveReg()">Save registration</button><button class="btn sec" onclick="S.addK=null;render()">Cancel</button></div>`;
 }
 function saveFl(){
  const k=S.addK,no=S.D[k],ia=$("#ad1").value.trim().toUpperCase(),c=$("#ad2").value.trim(),n=$("#ad3").value.trim();
@@ -465,7 +469,7 @@ function saveFl(){
 }
 function saveReg(){
  let t=$("#ad1").value;if(t==="_")t=$("#ad4").value.trim();if(!t){toast("Enter aircraft type");return}
- const r=S.D.reg,role=$("#ad2").value;R[r]=[t,role];CU.R[r]=[t,role];save();pick("reg",r);toast("Registration added ✓");
+ const r=S.D.reg,role=$("#ad2").value,air=($("#ad5")?$("#ad5").value:"").trim();R[r]=[t,role,air];CU.R[r]=[t,role,air];CU.RD=(CU.RD||[]).filter(x=>x!==r);save();pick("reg",r);toast("Registration added ✓");
 }
 function saveShift(){
  const a=t24v("s1"),b=t24v("s2"),name=($("#s3").value||"").trim();
@@ -504,7 +508,7 @@ function add(){
  ${D.fl2&&F[D.fl2]?`<div class="info">✈ <b>${esc(F[D.fl2])}</b> · ${esc(I[F[D.fl2]]||"")}</div>`:""}</div>`:""}`}
  <div><label>Registration</label>${cbox("reg",D.reg,"Type or pick, e.g. A7-BAC")}
  ${S.addK==="reg"?addPanel():""}
- ${D.reg&&R[D.reg]?`<div class="info"><b>${esc(R[D.reg][0])}</b> · ${esc(R[D.reg][1])}</div>`:""}</div>
+ ${D.reg&&R[D.reg]?`<div class="info"><b>${esc(R[D.reg][0])}</b> · ${esc(R[D.reg][1])}${R[D.reg][2]?" · "+esc(R[D.reg][2]):""}</div>`:""}</div>
  ${tow?"":`${na?`<div><label>Arrival time (24h)</label>${t24("arr",D.arr)}</div>`:""}${nd?`<div><label>Departure time (24h)</label>${t24("dep",D.dep)}</div>`:""}
  <div><label>Bay no</label><input value="${esc(D.bay)}" oninput="S.D.bay=this.value" autocapitalize="characters"></div>`}</div>
  <label>Notes</label><textarea rows="3" oninput="S.D.notes=this.value">${esc(D.notes)}</textarea>
@@ -529,9 +533,9 @@ function submit(){
  D.fl=tow?"":nf(D.fl);D.fl2=(tow||!turn)?"":nf(D.fl2);if(D.fl2===D.fl)D.fl2="";D.reg=nr(D.reg);
  if(D.fl&&F[D.fl]===undefined){F[D.fl]="";CU.F[D.fl]=""}
  if(D.fl2&&F[D.fl2]===undefined){F[D.fl2]="";CU.F[D.fl2]=""}
- if(D.reg&&!R[D.reg]){R[D.reg]=["",""];CU.R[D.reg]=["",""]}
+ if(D.reg&&!R[D.reg]){R[D.reg]=["","",""];CU.R[D.reg]=["","",""];CU.RD=(CU.RD||[]).filter(x=>x!==D.reg)}
  save();
- const e={id:D.id||Date.now(),u:Date.now(),ts:D.ts,sd:D.sd||D.ts.slice(0,10),shift:D.shift,types:D.types,refs:Object.fromEntries(D.types.map(t=>[t,(D.refs[t]||"").trim()])),dirs,ldl:dirs.LDL||"",arr:tow||!na?"":(D.arr||""),dep:tow||!nd?"":(D.dep||""),flight:D.fl,flight2:D.fl2,iata2:D.fl2?(F[D.fl2]||""):"",city2:D.fl2?(I[F[D.fl2]]||""):"",iata:tow?"":(D.iata||F[D.fl]||""),city:D.fl?(I[F[D.fl]]||""):"",reg:D.reg,type:D.reg?R[D.reg][0]:"",role:D.reg?R[D.reg][1]:"",bay:tow?"":D.bay.trim(),bayFrom:tow?(D.bayFrom||"").trim():"",bayTo:tow?(D.bayTo||"").trim():"",tw:tow?Object.assign({},D.tw):undefined,mhl:D.types.includes("MHL")?Object.assign({},D.mhl):undefined,notes:D.notes.trim(),photos:D.photos};
+ const e={id:D.id||Date.now(),u:Date.now(),ts:D.ts,sd:D.sd||D.ts.slice(0,10),shift:D.shift,types:D.types,refs:Object.fromEntries(D.types.map(t=>[t,(D.refs[t]||"").trim()])),dirs,ldl:dirs.LDL||"",arr:tow||!na?"":(D.arr||""),dep:tow||!nd?"":(D.dep||""),flight:D.fl,flight2:D.fl2,iata2:D.fl2?(F[D.fl2]||""):"",city2:D.fl2?(I[F[D.fl2]]||""):"",iata:tow?"":(D.iata||F[D.fl]||""),city:D.fl?(I[F[D.fl]]||""):"",reg:D.reg,type:D.reg?R[D.reg][0]:"",role:D.reg?R[D.reg][1]:"",airline:(D.reg&&R[D.reg]&&R[D.reg][2])||(CU.FA||{})[D.fl]||"",bay:tow?"":D.bay.trim(),bayFrom:tow?(D.bayFrom||"").trim():"",bayTo:tow?(D.bayTo||"").trim():"",tw:tow?Object.assign({},D.tw):undefined,mhl:D.types.includes("MHL")?Object.assign({},D.mhl):undefined,notes:D.notes.trim(),photos:D.photos};
  if(D.id&&S.mt.tomb)delete S.mt.tomb[e.id];
  const i=S.data.findIndex(x=>x.id===e.id);
  i<0?S.data.push(e):S.data[i]=e;
@@ -542,7 +546,7 @@ function submit(){
 /* ---- cards, detail sheet ---- */
 function card(e){
  const refs=Object.entries(e.refs||{}).filter(a=>a[1]).map(a=>`${esc(a[0]==="PUSHBACK"?"PB":a[0])}: <b>${esc(a[1])}</b>`).join(" · ");
- return `<div class="card tap" onclick="show(${e.id})"><div class="row sp"><b>${esc(fltTxt(e))||(isTow(e)?"Towing":"No flight")} · ${esc(e.reg)||"No reg"}</b><span class="meta">${fmt(e.ts)}</span></div><div class="meta">${[e.type,e.city||e.iata,bayTxt(e),timesTxt(e)].filter(Boolean).map(esc).join(" · ")}</div>${isTow(e)&&towSummary(e)?`<div class="meta">${esc(towSummary(e))}</div>`:""}${e.mhl&&mhlSummary(e)?`<div class="meta">${esc(mhlSummary(e))}</div>`:""}<div style="margin-top:6px">${tags(e)}</div>${refs?`<div class="meta">${refs}</div>`:""}${e.photos&&e.photos.length?`<div class="meta">📷 ${e.photos.length}</div>`:""}</div>`;
+ return `<div class="card tap" onclick="show(${e.id})"><div class="row sp"><b>${esc(fltTxt(e))||(isTow(e)?"Towing":"No flight")} · ${esc(e.reg)||"No reg"}</b><span class="meta">${fmt(e.ts)}</span></div><div class="meta">${[e.airline,e.type,e.city||e.iata,bayTxt(e),timesTxt(e)].filter(Boolean).map(esc).join(" · ")}</div>${isTow(e)&&towSummary(e)?`<div class="meta">${esc(towSummary(e))}</div>`:""}${e.mhl&&mhlSummary(e)?`<div class="meta">${esc(mhlSummary(e))}</div>`:""}<div style="margin-top:6px">${tags(e)}</div>${refs?`<div class="meta">${refs}</div>`:""}${e.photos&&e.photos.length?`<div class="meta">📷 ${e.photos.length}</div>`:""}</div>`;
 }
 function show(id){S.view=id;sheet()}
 function closeSheet(){S.view=null;S.rep=null;sheet()}
@@ -557,7 +561,7 @@ function sheet(){
  <div class="dflt">${esc(fltTxt(e))||(isTow(e)?"Towing":"No flight")}</div>
  <div style="font-size:20px;font-weight:700">${esc(e.reg)||"No registration"} <span class="meta" style="font-weight:500">${esc(e.type)}${e.role?" · "+esc(e.role):""}</span></div>
  <div style="margin-top:8px">${tags(e)}</div>
- <div class="tiles">${tile("Route",e.iata)}${tile("Destination",e.city)}${tile("Departure route",e.iata2)}${tile("Departure to",e.city2)}${tile("Bay",e.bay)}${tile("From bay",e.bayFrom)}${tile("To bay",e.bayTo)}${tile("Arrival time",e.arr)}${tile("Departure time",e.dep)}${tile("Shift",shName(e.shift))}${tile("Shift date",e.sd?nice(e.sd):"")}</div>
+ <div class="tiles">${tile("Route",e.iata)}${tile("Destination",e.city)}${tile("Departure route",e.iata2)}${tile("Departure to",e.city2)}${tile("Airline",e.airline)}${tile("Bay",e.bay)}${tile("From bay",e.bayFrom)}${tile("To bay",e.bayTo)}${tile("Arrival time",e.arr)}${tile("Departure time",e.dep)}${tile("Shift",shName(e.shift))}${tile("Shift date",e.sd?nice(e.sd):"")}</div>
  ${isTow(e)?towTiles(e,tile):""}
  ${e.mhl?mhlTiles(e,tile):""}
  ${Object.entries(e.refs||{}).filter(a=>a[1]).length?`<h2>Equipment</h2><div class="tiles">${Object.entries(e.refs).filter(a=>a[1]).map(a=>tile(a[0]==="PUSHBACK"?"PB no":a[0],a[1],COL[a[0]])).join("")}</div>`:""}
@@ -606,9 +610,9 @@ function del(id){
 
 /* ---- data tab ---- */
 function csv(){
- const h=["CREATED_AT","SHIFT_DATE","SHIFT_ID","JOB_TYPE","PB_NO","FLIGHT_NO","AIRCRAFT_TYPE","REGISTRATION","DEPARTURE","ROUTE","CITY_COUNTRY","BAY_NO","PMS","LDL","BCL","MDL","ACU","GPU","AIR STARTER","LDL_DIR","NOTES","ROLE","TASK_RECEIVED","REPORT_TIME","ENGINEER_REPORT","FOLLOW_ME_REPORT","TOW_START","TOW_END","FROM_BAY","TO_BAY","ARRIVAL","DEP_FLIGHT","DEP_ROUTE","MDL_DIR","MHL_DIR","MHL_REPORT","MHL_START","MHL_FINISH","MHL_FIRST_PAX","MHL_PAX_LOADING"];
+ const h=["CREATED_AT","SHIFT_DATE","SHIFT_ID","JOB_TYPE","PB_NO","FLIGHT_NO","AIRCRAFT_TYPE","REGISTRATION","DEPARTURE","ROUTE","CITY_COUNTRY","BAY_NO","PMS","LDL","BCL","MDL","ACU","GPU","AIR STARTER","LDL_DIR","NOTES","ROLE","TASK_RECEIVED","REPORT_TIME","ENGINEER_REPORT","FOLLOW_ME_REPORT","TOW_START","TOW_END","FROM_BAY","TO_BAY","ARRIVAL","DEP_FLIGHT","DEP_ROUTE","MDL_DIR","MHL_DIR","MHL_REPORT","MHL_START","MHL_FINISH","MHL_FIRST_PAX","MHL_PAX_LOADING","AIRLINE"];
  const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
- return [h.map(q).join(",")].concat(S.data.slice().sort((a,b)=>a.ts.localeCompare(b.ts)).map(e=>{const r=e.refs||{};return [e.ts.replace("T"," "),e.sd,e.shift,e.types.join(", "),r.PUSHBACK,e.flight,e.type,e.reg,e.dep,e.iata,e.city,e.bay,r.PMS,r.LDL,r.BCL,r.MDL,r.ACU,r.GPU,r["AIR STARTER"],e.ldl,e.notes,e.role,(e.tw||{}).rcv,(e.tw||{}).rep,(e.tw||{}).eng,(e.tw||{}).fol,(e.tw||{}).st,(e.tw||{}).en,e.bayFrom,e.bayTo,e.arr,e.flight2,e.iata2,dirOf(e,"MDL"),dirOf(e,"MHL"),hm((e.mhl||{}).rep),hm((e.mhl||{}).st),hm((e.mhl||{}).fin),hm((e.mhl||{}).fp),(e.mhl||{}).pl==="Y"?"Yes":(e.mhl||{}).pl==="N"?"No":""].map(q).join(",")})).join("\n");
+ return [h.map(q).join(",")].concat(S.data.slice().sort((a,b)=>a.ts.localeCompare(b.ts)).map(e=>{const r=e.refs||{};return [e.ts.replace("T"," "),e.sd,e.shift,e.types.join(", "),r.PUSHBACK,e.flight,e.type,e.reg,e.dep,e.iata,e.city,e.bay,r.PMS,r.LDL,r.BCL,r.MDL,r.ACU,r.GPU,r["AIR STARTER"],e.ldl,e.notes,e.role,(e.tw||{}).rcv,(e.tw||{}).rep,(e.tw||{}).eng,(e.tw||{}).fol,(e.tw||{}).st,(e.tw||{}).en,e.bayFrom,e.bayTo,e.arr,e.flight2,e.iata2,dirOf(e,"MDL"),dirOf(e,"MHL"),hm((e.mhl||{}).rep),hm((e.mhl||{}).st),hm((e.mhl||{}).fin),hm((e.mhl||{}).fp),(e.mhl||{}).pl==="Y"?"Yes":(e.mhl||{}).pl==="N"?"No":"",e.airline].map(q).join(",")})).join("\n");
 }
 async function dl(name,text){
  try{
@@ -629,6 +633,7 @@ function set(){
  <label>Apps Script web app URL</label><input id="shurl" value="${esc(S.mt.sheetUrl||"")}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off" spellcheck="false">
  <button class="btn" onclick="sheetSave()" ${S.syncing?"disabled":""}>${S.syncing?"Syncing…":"Save and sync now"}</button>${S.mt.cloud?`<button class="btn sec" onclick="cloudOff()">Turn off</button>`:""}</div></div>
  <h2>Appearance</h2><div class="card"><div class="seg">${["auto","light","dark"].map(t=>`<button class="chip ${(S.mt.theme||"auto")===t?"on":""}" style="${(S.mt.theme||"auto")===t?"background:var(--ac)":""}" onclick="setTheme('${t}')">${t[0].toUpperCase()+t.slice(1)}</button>`).join("")}</div></div>
+ <h2>Lists</h2><div class="card"><div class="meta">Fix a wrong flight route or airport name, and add airline names to aircraft.</div><button class="btn" onclick="S.fe=null;S.ae=null;S.fq='';S.fmode='flt';go('flts')">✈ Flights and airports</button><button class="btn sec" onclick="S.re=null;S.rq='';go('regs')">🛩 Registrations and airlines</button></div>
  <h2>Week starts on (for OT totals)</h2><div class="card"><div class="seg">${[[0,"Sunday"],[1,"Monday"]].map(a=>`<button class="chip ${(S.mt.wk0===1?1:0)===a[0]?"on":""}" style="${(S.mt.wk0===1?1:0)===a[0]?"background:var(--ac)":""}" onclick="setWk(${a[0]})">${a[1]}</button>`).join("")}</div></div>
  <h2>Shifts</h2><div class="card">${shifts().map(s=>`<div class="row sp" style="padding:6px 0"><div><b>${esc(s[1]||s[0])}</b> <span class="meta">${mm(s[2])}–${mm(s[3])} · ${durOf(s)/60}h</span></div><div class="row"><button class="btn del" style="width:auto;margin:0;padding:8px;color:var(--ac2)" onclick="editShift('${esc(s[0])}','')">Edit</button><button class="btn del" style="width:auto;margin:0;padding:8px" onclick="delShift('${esc(s[0])}')">Delete</button></div></div>`).join("")}${(CU.H||[]).length?`<button class="btn sec" onclick="CU.H=[];save();render()">Show ${(CU.H||[]).length} deleted shift(s) again</button>`:""}<button class="btn sec" onclick="S.addK='sh';render()">＋ Add new shift</button>${S.addK==="sh"||S.addK==="esh"?addPanel():""}</div>
  <h2>Reports</h2><div class="card"><div class="meta">Full report of any shift day: print it, save it as a file, or copy it as text.</div><button class="btn" onclick="repOpen()">🖨 Open report (yesterday)</button></div>
@@ -643,7 +648,7 @@ function restoreText(t){
   const j=JSON.parse(t);if(!Array.isArray(j.d))throw 0;
   const LM=new Map(S.data.map(e=>[e.id,e])),b=[];
   j.d.forEach(e=>{norm(e);const l=LM.get(e.id);if(!l){S.data.push(e);b.push(e)}else if(e.u>l.u){Object.assign(l,e);b.push(l)}});
-  if(j.c){["F","I","R","X","E","O","W"].forEach(k=>Object.assign(CU[k],j.c[k]||{}));(j.c.S||[]).forEach(s=>{if(!sdef(s[0]))CU.S.push(s)});Object.assign(F,CU.F);Object.assign(I,CU.I);Object.assign(R,CU.R);save()}
+  if(j.c){["F","I","R","X","E","O","W","FA"].forEach(k=>Object.assign(CU[k],j.c[k]||{}));["RD","FD"].forEach(k=>{CU[k]=[...new Set((CU[k]||[]).concat(j.c[k]||[]))]});(j.c.S||[]).forEach(s=>{if(!sdef(s[0]))CU.S.push(s)});Object.assign(F,CU.F);Object.assign(I,CU.I);Object.assign(R,CU.R);save()}
   bulk(b);scheduleSync();toast("Restored "+b.length+" works ✓");render();
  }catch(e){toast("Invalid backup file")}
 }
@@ -672,7 +677,7 @@ function repBody(){
  rows.forEach(e=>{const k=e.shift||"No shift";(g[k]=g[k]||[]).push(e)});
  const hasTow=rows.some(isTow),hasMhl=rows.some(e=>e.mhl);
  let h=`<h2 class="rt">Works Report</h2><div><b>${nice(r.date)}</b> · ${esc(r.sh?shName(r.sh):"All shifts")}${(r.sh?otOf(r.sh,r.date):otDay(r.date))?` · <b>EOT-${hrTxt(r.sh?otOf(r.sh,r.date):otDay(r.date))}hr</b>`:""}</div><div>Total works: <b>${rows.length}</b>${tc?" · "+esc(tc):""}</div>`;
- Object.keys(g).forEach(sh=>{const s=sdef(sh);h+=`<h3>${esc(shName(sh))}${s?" ("+mm(s[2])+"–"+mm(s[3])+")":""} · ${g[sh].length} works</h3><div class="tw"><table class="rtab"><tr><th>#</th><th>Time</th><th>Flight</th><th>Reg</th><th>Type</th><th>Route</th><th>Bay</th><th>Times</th><th>Job</th><th>Equipment</th>${hasTow?"<th>Towing</th>":""}${hasMhl?"<th>MHL</th>":""}<th>Notes</th></tr>${g[sh].map((e,i)=>`<tr><td>${i+1}</td><td>${e.ts.slice(11,16)}</td><td>${esc(fltTxt(e)||(isTow(e)?"TOWING":""))}</td><td>${esc(e.reg)}</td><td>${esc(e.type)}</td><td>${esc(e.iata)}</td><td>${esc(bayOf(e))}</td><td>${esc(timesTxt(e))}</td><td>${esc(jobs(e))}</td><td>${esc(eqs(e))}</td>${hasTow?`<td>${esc(towSummary(e))}</td>`:""}${hasMhl?`<td>${esc(mhlSummary(e))}</td>`:""}<td>${esc(e.notes)}</td></tr>`).join("")}</table></div>`});
+ Object.keys(g).forEach(sh=>{const s=sdef(sh);h+=`<h3>${esc(shName(sh))}${s?" ("+mm(s[2])+"–"+mm(s[3])+")":""} · ${g[sh].length} works</h3><div class="tw"><table class="rtab"><tr><th>#</th><th>Time</th><th>Flight</th><th>Reg</th><th>Type</th><th>Route</th><th>Bay</th><th>Times</th><th>Job</th><th>Equipment</th>${hasTow?"<th>Towing</th>":""}${hasMhl?"<th>MHL</th>":""}<th>Notes</th></tr>${g[sh].map((e,i)=>`<tr><td>${i+1}</td><td>${e.ts.slice(11,16)}</td><td>${esc(fltTxt(e)||(isTow(e)?"TOWING":""))}</td><td>${esc(e.reg)}</td><td>${esc(e.airline?e.airline+" · "+e.type:e.type)}</td><td>${esc(e.iata)}</td><td>${esc(bayOf(e))}</td><td>${esc(timesTxt(e))}</td><td>${esc(jobs(e))}</td><td>${esc(eqs(e))}</td>${hasTow?`<td>${esc(towSummary(e))}</td>`:""}${hasMhl?`<td>${esc(mhlSummary(e))}</td>`:""}<td>${esc(e.notes)}</td></tr>`).join("")}</table></div>`});
  if(!rows.length)h+='<div class="empty">No works on this day.</div>';
  h+='<div class="meta" style="margin-top:14px">Works Log · Jamshi Solutions</div>';
  return h;
@@ -730,7 +735,7 @@ const _dc={};
 function dtxt(sd){if(!sd)return"";if(!_dc[sd]){const d=new Date(sd+"T00:00:00");_dc[sd]=[d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}),d.toLocaleDateString("en-GB",{day:"2-digit",month:"short"}),sd.split("-").reverse().join("/"),sd].join(" ")}return _dc[sd]}
 function hayOf(e){
  const t=e.tw||{};
- const raw=[e.flight,e.flight2,e.reg,e.type,e.role,e.bay,e.bayFrom,e.bayTo,bayOf(e),e.city,e.iata,e.city2,e.iata2,e.notes,e.shift,shName(e.shift),dtxt(e.sd),(e.ts||"").replace("T"," "),e.dep,DIRT.map(x=>{const d=dirOf(e,x);return d==="ARR"?"arrival":d==="DEP"?"departure":d==="TURN"?"turnaround arrival departure":""}).join(" "),(e.types||[]).join(" "),Object.entries(e.refs||{}).map(a=>a[0]+" "+a[1]).join(" "),isTow(e)?"towing tow":"",hm(t.rcv),hm(t.rep),hm(t.eng),hm(t.fol),hm(t.st),hm(t.en),e.mhl?mhlSummary(e):"",timesTxt(e)].filter(Boolean).join(" ").toLowerCase();
+ const raw=[e.flight,e.flight2,e.reg,e.type,e.airline,e.role,e.bay,e.bayFrom,e.bayTo,bayOf(e),e.city,e.iata,e.city2,e.iata2,e.notes,e.shift,shName(e.shift),dtxt(e.sd),(e.ts||"").replace("T"," "),e.dep,DIRT.map(x=>{const d=dirOf(e,x);return d==="ARR"?"arrival":d==="DEP"?"departure":d==="TURN"?"turnaround arrival departure":""}).join(" "),(e.types||[]).join(" "),Object.entries(e.refs||{}).map(a=>a[0]+" "+a[1]).join(" "),isTow(e)?"towing tow":"",hm(t.rcv),hm(t.rep),hm(t.eng),hm(t.fol),hm(t.st),hm(t.en),e.mhl?mhlSummary(e):"",timesTxt(e)].filter(Boolean).join(" ").toLowerCase();
  return raw+" "+raw.replace(/[^a-z0-9]/g,"");
 }
 
@@ -809,7 +814,7 @@ function ownerTools(){
 function loadCodes(){}
 
 /* ---- updates ---- */
-const BUILD="2026-11-16b";
+const BUILD="2026-11-16f";
 let _upBusy=false;
 function newBadge(on){const b=document.getElementById("updbtn");if(b)b.classList.toggle("new",!!on)}
 function reloadApp(){location.replace(location.pathname+"?u="+Date.now())}
@@ -978,9 +983,163 @@ function delDay(sd){
  if(n&&!confirm("Really delete "+n+" work"+(n===1?"":"s")+"? Last chance."))return;
  dropWorks(ws);keys.forEach(k=>{delete CU.W[k]});save();render();toast("Day deleted");
 }
+
+
+/* ---- keep a started shift running across app restarts and midnight ---- */
+function runSd(id){
+ const ks=Object.keys(CU.W||{}).filter(k=>{const i=k.lastIndexOf("|");return k.slice(0,i)===id&&isRunning(id,k.slice(i+1))}).map(k=>k.slice(k.lastIndexOf("|")+1)).sort();
+ return ks.length?ks[ks.length-1]:"";
+}
+function openPicked(d0){
+ const id=S.pick;if(!id)return;
+ const rs=runSd(id);let sd=rs||d0;
+ if(!rs&&!S.gd){const s=sdef(id);if(s&&s[2]>s[3]){const n=new Date(),m=n.getHours()*60+n.getMinutes();if(m<s[3]){const y=new Date(n);y.setDate(y.getDate()-1);sd=dkey(y)}}}
+ start(id,sd);
+}
+function changeShift(){S.cur=null;S.addK=null;S.mt.cur=null;saveMt();render()}
+
+/* ---- Registrations and Flights pages (opened from Data) ---- */
+const COMMON_AIRLINES=["Qatar Airways","Qatar Airways Cargo","Qatar Executive","Emirates","Emirates SkyCargo","Etihad Airways","Etihad Cargo","flydubai","Air Arabia","Gulf Air","Saudia","flynas","Kuwait Airways","Jazeera Airways","Oman Air","SalamAir","IndiGo","Air India","Air India Express","SpiceJet","Akasa Air","Vistara","British Airways","Lufthansa","Turkish Airlines","Turkish Cargo","Pegasus","Singapore Airlines","Cathay Pacific","Ethiopian Airlines","EgyptAir","Royal Jordanian","PIA","Biman Bangladesh","SriLankan Airlines","Malaysia Airlines","Thai Airways","Philippine Airlines","Kenya Airways","Nepal Airlines","DHL","FedEx","UPS"];
+const RG0={},F0={};
+RG.split(",").forEach(x=>{const a=x.split(":");RG0[a[0]]=[a[1],a[2]==="C"?"Cargo":"Passenger"]});
+FL.split(",").forEach(x=>{const a=x.split(":");F0[a[0]]=a[1]});
+function airlineList(){const s=new Set(COMMON_AIRLINES);Object.values(R).forEach(r=>{if(r[2])s.add(r[2])});Object.values(CU.FA||{}).forEach(a=>{if(a)s.add(a)});return [...s].sort()}
+const dlAir=()=>`<datalist id="dl_air">${airlineList().map(a=>`<option value="${esc(a)}">`).join("")}</datalist>`;
+const dlTypes=()=>`<datalist id="dl_types">${[...new Set(Object.values(R).map(r=>r[0]).filter(Boolean))].sort().map(t=>`<option value="${esc(t)}">`).join("")}</datalist>`;
+const backBar=(n,l)=>`<div class="row sp" style="margin-bottom:6px"><button class="chip" onclick="go('set')">← Back</button><span class="meta">${n} ${l}</span></div>`;
+const wantsAll=(toks,h)=>{const c=h.replace(/[^a-z0-9]/g,"");return toks.every(t=>h.includes(t)||c.includes(t.replace(/[^a-z0-9]/g,"")))};
+function restoreDel(w){
+ if(w==="RD"){(CU.RD||[]).forEach(k=>{if(!R[k])R[k]=CU.R[k]||RG0[k]||["","Passenger",""]});CU.RD=[]}
+ else{(CU.FD||[]).forEach(k=>{if(F[k]===undefined)F[k]=CU.F[k]!==undefined?CU.F[k]:(F0[k]||"")});CU.FD=[]}
+ save();render();toast("Restored ✓");
+}
+/* registrations */
+function regsPage(){
+ return `${backBar(Object.keys(R).length,"registrations")}<h1>Registrations</h1>${dlAir()}${dlTypes()}
+ ${S.re!==null&&S.re!==undefined?regForm():""}
+ <input type="search" enterkeyhint="search" placeholder="Search registration, type or airline…" value="${esc(S.rq||"")}" oninput="S.rq=this.value;S.rl=40;regList()">
+ <button class="btn sec" onclick="S.re='__new';render()">＋ New registration</button>
+ ${(CU.RD||[]).length?`<button class="btn sec" onclick="restoreDel('RD')">Show ${CU.RD.length} deleted again</button>`:""}
+ <div id="rlist" style="margin-top:10px"></div>`;
+}
+function regList(){
+ const toks=(S.rq||"").toLowerCase().trim().split(/\s+/).filter(Boolean),lim=S.rl||40;
+ let ks=Object.keys(R).sort();
+ if(toks.length)ks=ks.filter(k=>{const r=R[k];return wantsAll(toks,(k+" "+r[0]+" "+r[1]+" "+(r[2]||"")).toLowerCase())});
+ const tot=ks.length;
+ const html=ks.slice(0,lim).map(k=>{const r=R[k];return `<div class="card tap" style="margin-bottom:8px" onclick="S.re='${esc(k)}';render();scrollTo(0,0)"><div class="row sp"><b>${esc(k)}</b><span class="meta">${esc(r[1]||"")}</span></div><div class="meta">${[r[2],r[0]].filter(Boolean).map(esc).join(" · ")||"No details yet"}</div></div>`}).join("")+(tot>lim?`<button class="btn sec" onclick="S.rl=(S.rl||40)+40;regList()">Show more (${tot-lim} left)</button>`:"");
+ $("#rlist").innerHTML=html||'<div class="empty">Nothing found</div>';
+}
+function regForm(){
+ const isNew=S.re==="__new",k=isNew?"":S.re,r=R[k]||["","Passenger",""];
+ return `<div class="panel" style="margin-bottom:12px"><label>${isNew?"New registration":"Edit "+esc(k)}</label>
+ ${isNew?`<label>Registration</label><input id="rg0" placeholder="e.g. A7-BAC" autocapitalize="characters">`:""}
+ <label>Aircraft type</label><input id="rg1" list="dl_types" value="${esc(r[0]||"")}" placeholder="e.g. B777-300" autocomplete="off">
+ <label>Role</label><select id="rg2"><option ${r[1]!=="Cargo"?"selected":""}>Passenger</option><option ${r[1]==="Cargo"?"selected":""}>Cargo</option></select>
+ <label>Airline name</label><input id="rg3" list="dl_air" value="${esc(r[2]||"")}" placeholder="e.g. Qatar Airways" autocomplete="off">
+ <button class="btn" onclick="saveRegEdit()">Save</button>${isNew?"":`<button class="btn sec" style="color:#d33" onclick="delReg()">Delete registration</button>`}<button class="btn sec" onclick="S.re=null;render()">Cancel</button></div>`;
+}
+function saveRegEdit(){
+ const isNew=S.re==="__new",reg=isNew?nr($("#rg0").value||""):S.re;
+ if(!reg){toast("Enter the registration");return}
+ const t=($("#rg1").value||"").trim(),role=$("#rg2").value,air=($("#rg3").value||"").trim();
+ if(isNew&&R[reg]&&!confirm(reg+" already exists. Replace it?"))return;
+ R[reg]=[t,role,air];CU.R[reg]=[t,role,air];CU.RD=(CU.RD||[]).filter(x=>x!==reg);save();
+ const ws=S.data.filter(e=>e.reg===reg&&(e.type!==t||e.role!==role||(e.airline||"")!==air));
+ if(ws.length&&confirm("Also update "+ws.length+" saved work"+(ws.length===1?"":"s")+" with "+reg+" to these details?")){ws.forEach(e=>{e.type=t;e.role=role;e.airline=air;e.u=Date.now();putWork(e)});scheduleSync()}
+ S.re=null;render();toast("Saved ✓");
+}
+function delReg(){
+ const reg=S.re;if(!confirm("Delete "+reg+" from the list?\n\nSaved works keep their details."))return;
+ delete R[reg];delete CU.R[reg];CU.RD=CU.RD||[];if(!CU.RD.includes(reg))CU.RD.push(reg);save();S.re=null;render();toast("Deleted");
+}
+/* flights and airports */
+function worksNeedingFix(nos,codes){
+ const nm=c=>I[c]||"",cityOf=f=>F[f]?nm(F[f]):"";
+ return S.data.filter(e=>{
+  const a=nos.includes(e.flight)&&(e.iata!==(F[e.flight]||"")||e.city!==cityOf(e.flight));
+  const b=nos.includes(e.flight2)&&(e.iata2!==(F[e.flight2]||"")||e.city2!==cityOf(e.flight2));
+  const c=codes.includes(e.iata)&&nm(e.iata)&&e.city!==nm(e.iata);
+  const d=codes.includes(e.iata2)&&nm(e.iata2)&&e.city2!==nm(e.iata2);
+  return a||b||c||d;
+ });
+}
+function askFix(nos,codes){
+ const ws=worksNeedingFix(nos,codes);
+ if(!ws.length||!confirm("Also update "+ws.length+" saved work"+(ws.length===1?"":"s")+" to the new route / airport name?"))return;
+ ws.forEach(e=>{
+  if(nos.includes(e.flight)){e.iata=F[e.flight]||"";e.city=F[e.flight]?(I[F[e.flight]]||""):""}
+  if(nos.includes(e.flight2)){e.iata2=F[e.flight2]||"";e.city2=F[e.flight2]?(I[F[e.flight2]]||""):""}
+  if(codes.includes(e.iata)&&I[e.iata])e.city=I[e.iata];
+  if(codes.includes(e.iata2)&&I[e.iata2])e.city2=I[e.iata2];
+  e.u=Date.now();putWork(e);
+ });
+ scheduleSync();
+}
+function fltsPage(){
+ const air=S.fmode==="air";
+ return `${backBar(air?Object.keys(I).length:Object.keys(F).length,air?"airports":"flights")}<h1>Flights</h1>${dlAir()}
+ <div class="seg" style="margin-bottom:10px"><button class="chip ${air?"":"on"}" style="${air?"":"background:var(--ac)"}" onclick="S.fmode='flt';S.fe=null;S.ae=null;S.fq='';render()">Flights</button><button class="chip ${air?"on":""}" style="${air?"background:var(--ac)":""}" onclick="S.fmode='air';S.fe=null;S.ae=null;S.fq='';render()">Airports (codes)</button></div>
+ ${air?(S.ae?airForm():""):(S.fe!==null&&S.fe!==undefined?fltForm():"")}
+ <input type="search" enterkeyhint="search" placeholder="${air?"Search code or city…":"Search flight, code, city or airline…"}" value="${esc(S.fq||"")}" oninput="S.fq=this.value;S.flm=40;fltList()">
+ ${air?"":`<button class="btn sec" onclick="S.fe='__new';render()">＋ New flight</button>${(CU.FD||[]).length?`<button class="btn sec" onclick="restoreDel('FD')">Show ${CU.FD.length} deleted again</button>`:""}`}
+ <div id="flist" style="margin-top:10px"></div>`;
+}
+function fltList(){
+ const toks=(S.fq||"").toLowerCase().trim().split(/\s+/).filter(Boolean),lim=S.flm||40;let html="",tot=0;
+ if(S.fmode==="air"){
+  const cnt={};Object.values(F).forEach(c=>{if(c)cnt[c]=(cnt[c]||0)+1});
+  let ks=Object.keys(I).sort();if(toks.length)ks=ks.filter(k=>wantsAll(toks,(k+" "+I[k]).toLowerCase()));tot=ks.length;
+  html=ks.slice(0,lim).map(k=>`<div class="card tap" style="margin-bottom:8px" onclick="S.ae='${esc(k)}';render();scrollTo(0,0)"><div class="row sp"><b>${esc(k)}</b><span class="meta">${cnt[k]||0} flights</span></div><div class="meta">${esc(I[k])}</div></div>`).join("");
+ }else{
+  let ks=Object.keys(F).sort();if(toks.length)ks=ks.filter(k=>wantsAll(toks,(k+" "+(F[k]||"")+" "+(I[F[k]]||"")+" "+((CU.FA||{})[k]||"")).toLowerCase()));tot=ks.length;
+  html=ks.slice(0,lim).map(k=>`<div class="card tap" style="margin-bottom:8px" onclick="S.fe='${esc(k)}';render();scrollTo(0,0)"><div class="row sp"><b>${esc(k)}</b><span class="meta">${esc(F[k]||"no code")}</span></div><div class="meta">${[(CU.FA||{})[k],I[F[k]]].filter(Boolean).map(esc).join(" · ")||"No route yet"}</div></div>`).join("");
+ }
+ $("#flist").innerHTML=(html+(tot>lim?`<button class="btn sec" onclick="S.flm=(S.flm||40)+40;fltList()">Show more (${tot-lim} left)</button>`:""))||'<div class="empty">Nothing found</div>';
+}
+function fltForm(){
+ const isNew=S.fe==="__new",k=isNew?"":S.fe,ia=F[k]||"",p=(I[ia]||"").split(" - ");
+ return `<div class="panel" style="margin-bottom:12px"><label>${isNew?"New flight":"Edit "+esc(k)}</label>
+ ${isNew?`<label>Flight number</label><input id="fn0" placeholder="e.g. QR830" autocapitalize="characters">`:""}
+ <label>Destination code (IATA)</label><input id="fi" maxlength="4" value="${esc(ia)}" placeholder="e.g. DXB" autocapitalize="characters" oninput="fltCode(this)">
+ <div class="two"><div><label>City</label><input id="fc" value="${esc(p[0]||"")}"></div><div><label>Country</label><input id="fy" value="${esc(p.slice(1).join(" - "))}"></div></div>
+ <div class="meta" style="margin-top:4px">City and country belong to the code, so a change applies to every flight using it.</div>
+ <label>Airline name (optional)</label><input id="fa" list="dl_air" value="${esc((CU.FA||{})[k]||"")}" placeholder="e.g. Qatar Airways" autocomplete="off">
+ <button class="btn" onclick="saveFltEdit()">Save</button>${isNew?"":`<button class="btn sec" style="color:#d33" onclick="delFlt()">Delete flight</button>`}<button class="btn sec" onclick="S.fe=null;render()">Cancel</button></div>`;
+}
+function fltCode(el){
+ el.value=el.value.toUpperCase().replace(/[^A-Z]/g,"");const n=I[el.value];
+ if(n){const p=n.split(" - ");$("#fc").value=p[0]||"";$("#fy").value=p.slice(1).join(" - ")}
+ else if(el.value.length>=3){$("#fc").value="";$("#fy").value=""}
+}
+function saveFltEdit(){
+ const isNew=S.fe==="__new",no=isNew?nf($("#fn0").value):S.fe;
+ if(!no){toast("Enter the flight number");return}
+ const ia=($("#fi").value||"").trim().toUpperCase(),city=($("#fc").value||"").trim(),cty=($("#fy").value||"").trim(),air=($("#fa").value||"").trim();
+ if(!ia){toast("Enter the destination code");return}
+ const full=city?city+(cty?" - "+cty:""):"";
+ if(!I[ia]&&!full){toast("Enter the city for the new code "+ia);return}
+ if(isNew&&F[no]!==undefined&&!confirm(no+" already exists. Replace it?"))return;
+ if(full&&full!==I[ia]){I[ia]=full;CU.I[ia]=full}
+ F[no]=ia;CU.F[no]=ia;CU.FD=(CU.FD||[]).filter(x=>x!==no);CU.FA=CU.FA||{};if(air)CU.FA[no]=air;else delete CU.FA[no];
+ save();askFix([no],[ia]);S.fe=null;render();toast("Saved ✓");
+}
+function delFlt(){
+ const no=S.fe;if(!confirm("Delete flight "+no+" from the list?\n\nSaved works keep their details."))return;
+ delete F[no];delete CU.F[no];CU.FD=CU.FD||[];if(!CU.FD.includes(no))CU.FD.push(no);save();S.fe=null;render();toast("Deleted");
+}
+function airForm(){
+ const k=S.ae,p=(I[k]||"").split(" - ");
+ return `<div class="panel" style="margin-bottom:12px"><label>Edit airport ${esc(k)}</label><div class="two"><div><label>City</label><input id="ac" value="${esc(p[0]||"")}"></div><div><label>Country</label><input id="ay" value="${esc(p.slice(1).join(" - "))}"></div></div><button class="btn" onclick="saveAirEdit()">Save</button><button class="btn sec" onclick="S.ae=null;render()">Cancel</button></div>`;
+}
+function saveAirEdit(){
+ const k=S.ae,c=($("#ac").value||"").trim(),y=($("#ay").value||"").trim();
+ if(!c){toast("Enter the city");return}
+ const full=c+(y?" - "+y:"");I[k]=full;CU.I[k]=full;save();askFix([],[k]);S.ae=null;render();toast("Saved ✓");
+}
 function setTheme(t){S.mt.theme=t;const r=document.documentElement;if(r.setAttribute){t==="auto"?r.removeAttribute("data-theme"):r.setAttribute("data-theme",t)}saveMt();render()}
 function about(){
- return `<div style="text-align:center;padding:10px 0">${logo(96)}<h1 style="margin:10px 0 0">Works Log</h1><div class="meta">by <b>Jamshi Solutions</b> · Version 1.7</div>${S.mt.act?`<div class="meta">Activated for ${esc(S.mt.act.name||"")}</div>`:""}</div>
+ return `<div style="text-align:center;padding:10px 0">${logo(96)}<h1 style="margin:10px 0 0">Works Log</h1><div class="meta">by <b>Jamshi Solutions</b> · Version 1.9</div>${S.mt.act?`<div class="meta">Activated for ${esc(S.mt.act.name||"")}</div>`:""}</div>
  <div class="cert"><div class="cin"><div class="cs">CERTIFICATE OF AUTHENTICITY</div><div class="cl"><span></span>✦<span></span></div>
  <div class="ct">This is to certify that</div><div class="cn">Works Log</div><div class="ct">is an original application designed and developed by</div><div class="cn" style="font-size:26px;color:var(--ac)">Jamshi Solutions</div>
  <div class="cmeta"><div><small>Certificate no.</small><b>JS-WL-2026-001</b></div><div><small>Issued</small><b>14 Nov 2026</b></div><div><small>Edition</small><b>Version 1.0</b></div></div>
