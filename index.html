@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 
 <style>
 :root{--bg:#f2f4f8;--card:#fff;--tx:#14181f;--mut:#6b7482;--ac:#7a1a4d;--ac2:#0a84ff;--bd:#e1e5ec;--g:#1fb35a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
@@ -482,7 +483,7 @@ function saveShift(){
  S.addK=null;render();
 }
 function delShift(id){
- if(!confirm("Delete shift \""+shName(id)+"\"? Works already saved in it are kept."))return;
+ if(!confirm("Delete shift ""+shName(id)+""? Works already saved in it are kept."))return;
  if((CU.S||[]).some(s=>s[0]===id))CU.S=CU.S.filter(s=>s[0]!==id);else{CU.H=CU.H||[];if(!CU.H.includes(id))CU.H.push(id)}
  if(S.cur&&S.cur.id===id)S.cur=null;if(S.pick===id)S.pick="";S.addK=null;save();render();toast("Shift deleted");
 }
@@ -612,7 +613,8 @@ function del(id){
 function csv(){
  const h=["CREATED_AT","SHIFT_DATE","SHIFT_ID","JOB_TYPE","PB_NO","FLIGHT_NO","AIRCRAFT_TYPE","REGISTRATION","DEPARTURE","ROUTE","CITY_COUNTRY","BAY_NO","PMS","LDL","BCL","MDL","ACU","GPU","AIR STARTER","LDL_DIR","NOTES","ROLE","TASK_RECEIVED","REPORT_TIME","ENGINEER_REPORT","FOLLOW_ME_REPORT","TOW_START","TOW_END","FROM_BAY","TO_BAY","ARRIVAL","DEP_FLIGHT","DEP_ROUTE","MDL_DIR","MHL_DIR","MHL_REPORT","MHL_START","MHL_FINISH","MHL_FIRST_PAX","MHL_PAX_LOADING","AIRLINE"];
  const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
- return [h.map(q).join(",")].concat(S.data.slice().sort((a,b)=>a.ts.localeCompare(b.ts)).map(e=>{const r=e.refs||{};return [e.ts.replace("T"," "),e.sd,e.shift,e.types.join(", "),r.PUSHBACK,e.flight,e.type,e.reg,e.dep,e.iata,e.city,e.bay,r.PMS,r.LDL,r.BCL,r.MDL,r.ACU,r.GPU,r["AIR STARTER"],e.ldl,e.notes,e.role,(e.tw||{}).rcv,(e.tw||{}).rep,(e.tw||{}).eng,(e.tw||{}).fol,(e.tw||{}).st,(e.tw||{}).en,e.bayFrom,e.bayTo,e.arr,e.flight2,e.iata2,dirOf(e,"MDL"),dirOf(e,"MHL"),hm((e.mhl||{}).rep),hm((e.mhl||{}).st),hm((e.mhl||{}).fin),hm((e.mhl||{}).fp),(e.mhl||{}).pl==="Y"?"Yes":(e.mhl||{}).pl==="N"?"No":"",e.airline].map(q).join(",")})).join("\n");
+ return [h.map(q).join(",")].concat(S.data.slice().sort((a,b)=>a.ts.localeCompare(b.ts)).map(e=>{const r=e.refs||{};return [e.ts.replace("T"," "),e.sd,e.shift,e.types.join(", "),r.PUSHBACK,e.flight,e.type,e.reg,e.dep,e.iata,e.city,e.bay,r.PMS,r.LDL,r.BCL,r.MDL,r.ACU,r.GPU,r["AIR STARTER"],e.ldl,e.notes,e.role,(e.tw||{}).rcv,(e.tw||{}).rep,(e.tw||{}).eng,(e.tw||{}).fol,(e.tw||{}).st,(e.tw||{}).en,e.bayFrom,e.bayTo,e.arr,e.flight2,e.iata2,dirOf(e,"MDL"),dirOf(e,"MHL"),hm((e.mhl||{}).rep),hm((e.mhl||{}).st),hm((e.mhl||{}).fin),hm((e.mhl||{}).fp),(e.mhl||{}).pl==="Y"?"Yes":(e.mhl||{}).pl==="N"?"No":"",e.airline].map(q).join(",")})).join("
+");
 }
 async function dl(name,text){
  try{
@@ -628,7 +630,7 @@ function cp(t){const o=$("#out");if(o){o.value=t;o.select()}try{navigator.clipbo
 function set(){
  const last=S.mt.last?fmt(S.mt.last):"never";
  return `<h1>Data</h1>
- <div class="g2"><div class="card"><b>💾 Local database</b><div class="meta">${ENGINE==="sqlite"?"Stored in this app’s own SQLite database on this phone. It is not browser storage.":ENGINE==="idb"?"Stored in this app’s private database on this phone (inside the installed app). Works offline.":"Database unavailable."}<br>Deleting the app deletes its data. Use Google Sheets backup or Download full backup to keep a copy.<br>${S.data.length} works · ${Object.keys(F).length} flights · ${Object.keys(R).length} registrations</div></div>
+ <div class="g2"><div class="card"><b>💾 Local database</b><div class="meta">${ENGINE==="sqljs"?"Stored in an in-browser SQLite database (sql.js) for iPhone Safari, backed up to IndexedDB/localStorage.":ENGINE==="sqlite"?"Stored in this app’s own SQLite database on this phone. It is not browser storage.":ENGINE==="idb"?"Stored in this app’s private database on this phone (inside the installed app). Works offline.":"Database unavailable."}<br>Deleting the app deletes its data. Use Google Sheets backup or Download full backup to keep a copy.<br>${S.data.length} works · ${Object.keys(F).length} flights · ${Object.keys(R).length} registrations</div></div>
  <div class="card"><b>📗 Google Sheets backup</b><div class="meta">${S.mt.cloud&&S.mt.sheetUrl?"On · last sync "+last:"Off (optional)"}${S.msg?"<br>"+esc(S.msg):""}<br>Photos stay on this phone.</div>
  <label>Apps Script web app URL</label><input id="shurl" value="${esc(S.mt.sheetUrl||"")}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off" spellcheck="false">
  <button class="btn" onclick="sheetSave()" ${S.syncing?"disabled":""}>${S.syncing?"Syncing…":"Save and sync now"}</button>${S.mt.cloud?`<button class="btn sec" onclick="cloudOff()">Turn off</button>`:""}</div></div>
@@ -702,7 +704,8 @@ function repText(){
  const r=S.rep,rows=repData(),tc=count(rows,e=>e.types).map(a=>a[0]+" "+a[1]).join(", ");
  const L=["WORKS REPORT · "+nice(r.date)+" · "+(r.sh?shName(r.sh):"All shifts")+((r.sh?otOf(r.sh,r.date):otDay(r.date))?" · EOT-"+hrTxt(r.sh?otOf(r.sh,r.date):otDay(r.date))+"hr":""),"Total: "+rows.length+(tc?" ("+tc+")":""),""];
  rows.forEach((e,i)=>L.push((i+1)+". "+e.ts.slice(11,16)+" "+[fltTxt(e)||(isTow(e)?"TOWING":""),e.reg,e.type,e.iata,bayTxt(e),jobs(e),eqs(e),towSummary(e),mhlSummary(e),timesTxt(e),e.notes].filter(Boolean).join(" | ")));
- cp(L.join("\n"));
+ cp(L.join("
+"));
 }
 
 /* ---- towing ---- */
@@ -971,7 +974,8 @@ function otSection(){
  <div class="g2"><div class="card"><div class="tl">OT hours per week</div><div class="cols">${weeks.map(w=>`<div style="height:${w.h/mx*100}%;background:#f5b301" title="${hrTxt(w.h)}h"></div>`).join("")}</div><div class="cols l">${weeks.map(w=>`<span>${w.d.getDate()}/${w.d.getMonth()+1}<br>${hrTxt(w.h)}h</span>`).join("")}</div></div>
  <div class="card"><div class="tl">OT days this month</div>${dayList}<button class="btn sec" onclick="doOtCsv()">Download OT CSV</button></div></div>`;
 }
-function otCsv(){const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';return [["DATE","SHIFT","OT_HOURS"].map(q).join(",")].concat(otEntries().sort((a,b)=>a.sd.localeCompare(b.sd)).map(e=>[e.sd,shName(e.id),e.h].map(q).join(","))).join("\n")}
+function otCsv(){const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';return [["DATE","SHIFT","OT_HOURS"].map(q).join(",")].concat(otEntries().sort((a,b)=>a.sd.localeCompare(b.sd)).map(e=>[e.sd,shName(e.id),e.h].map(q).join(","))).join("
+")}
 async function doOtCsv(){await dl("ot-"+dkey(new Date()).slice(0,7)+".csv",otCsv())}
 function setWk(v){S.mt.wk0=v;saveMt();render()}
 function runningCards(){
@@ -985,14 +989,24 @@ function dropWorks(ws){
 }
 function delGroup(id,sd){
  const ws=S.data.filter(e=>e.sd===sd&&(id==="No shift"?!e.shift:e.shift===id)),ot=id==="No shift"?0:otOf(id,sd),n=ws.length;
- const msg='Delete "'+(id==="No shift"?"No shift":shName(id))+'" on '+nice(sd)+'?\n\n'+(n?n+" work"+(n===1?"":"s")+" will be deleted.":"There are no works in it.")+(ot?"\nIts OT ("+hrTxt(ot)+" hr) will be removed.":"")+"\n\nThis cannot be undone.";
+ const msg='Delete "'+(id==="No shift"?"No shift":shName(id))+'" on '+nice(sd)+'?
+
+'+(n?n+" work"+(n===1?"":"s")+" will be deleted.":"There are no works in it.")+(ot?"
+Its OT ("+hrTxt(ot)+" hr) will be removed.":"")+"
+
+This cannot be undone.";
  if(!confirm(msg))return;
  if(n&&!confirm("Really delete "+n+" work"+(n===1?"":"s")+"? Last chance."))return;
  dropWorks(ws);if(CU.W)delete CU.W[runKey(id,sd)];save();render();toast("Deleted");
 }
 function delDay(sd){
  const ws=S.data.filter(e=>e.sd===sd),keys=Object.keys(CU.W||{}).filter(k=>k.slice(k.lastIndexOf("|")+1)===sd),ot=otDay(sd),n=ws.length;
- const msg="Delete the whole day "+nice(sd)+"?\n\n"+(n?n+" work"+(n===1?"":"s")+" will be deleted.":"There are no works on this day.")+(ot?"\nOT of "+hrTxt(ot)+" hr will be removed.":"")+"\n\nThis cannot be undone.";
+ const msg="Delete the whole day "+nice(sd)+"?
+
+"+(n?n+" work"+(n===1?"":"s")+" will be deleted.":"There are no works on this day.")+(ot?"
+OT of "+hrTxt(ot)+" hr will be removed.":"")+"
+
+This cannot be undone.";
  if(!confirm(msg))return;
  if(n&&!confirm("Really delete "+n+" work"+(n===1?"":"s")+"? Last chance."))return;
  dropWorks(ws);keys.forEach(k=>{delete CU.W[k]});save();render();toast("Day deleted");
@@ -1064,7 +1078,9 @@ function saveRegEdit(){
  S.re=null;render();toast("Saved ✓");
 }
 function delReg(){
- const reg=S.re;if(!confirm("Delete "+reg+" from the list?\n\nSaved works keep their details."))return;
+ const reg=S.re;if(!confirm("Delete "+reg+" from the list?
+
+Saved works keep their details."))return;
  delete R[reg];delete CU.R[reg];CU.RD=CU.RD||[];if(!CU.RD.includes(reg))CU.RD.push(reg);save();S.re=null;render();toast("Deleted");
 }
 /* flights and airports */
@@ -1139,7 +1155,9 @@ function saveFltEdit(){
  save();askFix([no],[ia]);S.fe=null;render();toast("Saved ✓");
 }
 function delFlt(){
- const no=S.fe;if(!confirm("Delete flight "+no+" from the list?\n\nSaved works keep their details."))return;
+ const no=S.fe;if(!confirm("Delete flight "+no+" from the list?
+
+Saved works keep their details."))return;
  delete F[no];delete CU.F[no];CU.FD=CU.FD||[];if(!CU.FD.includes(no))CU.FD.push(no);save();S.fe=null;render();toast("Deleted");
 }
 function airForm(){
@@ -1163,5 +1181,131 @@ function about(){
  <h2>App version</h2><div class="card"><div class="meta">Build ${BUILD}</div><button class="btn" onclick="openUpd(false)">Check and update</button><button class="btn sec" onclick="openUpd(true)">Force reinstall now</button><div class="meta" style="margin-top:8px">Your saved works are not touched by updating.</div></div>
  <div class="meta" style="text-align:center;margin:16px 0">© ${new Date().getFullYear()} Jamshi Solutions. All rights reserved.</div>`;
 }
+
+/* ---- local SQL (SQLite WASM via sql.js) for iPhone Safari ---- */
+let SQL_DB=null;
+const SQL_SNAP_KEY="works_sqlite_b64_v1";
+
+function exportSqlBase64(){
+ if(!SQL_DB)return"";
+ const bytes=SQL_DB.export();
+ let bin="";
+ for(let i=0;i<bytes.length;i+=0x8000){
+  bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+ }
+ return btoa(bin);
+}
+
+function importSqlBytes(b64){
+ if(!b64)return null;
+ const bin=atob(b64);
+ const bytes=new Uint8Array(bin.length);
+ for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+ return bytes;
+}
+
+async function persistSqlSnapshot(){
+ if(!SQL_DB)return;
+ try{
+  const b64=exportSqlBase64();
+  try{localStorage.setItem(SQL_SNAP_KEY,b64)}catch(e){}
+  if(IDB)await putMeta("sqlite_snap",b64);
+ }catch(e){}
+}
+
+function sqlRows(){
+ if(!SQL_DB)return[];
+ const res=SQL_DB.exec("SELECT data FROM works ORDER BY ts DESC");
+ if(!res.length||!res[0].values)return[];
+ return res[0].values.map(v=>JSON.parse(v[0]));
+}
+
+const _baseDbOpen=dbOpen;
+dbOpen=async function(){
+ if(!NATIVE&&typeof initSqlJs==="function"){
+  try{
+   try{IDB=await idbOpen()}catch(e){IDB=null}
+   const SQL=await initSqlJs({
+    locateFile:f=>"https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/"+f
+   });
+   let savedB64="";
+   if(IDB){
+    try{savedB64=(await dbGetMeta("sqlite_snap"))||""}catch(e){}
+   }
+   if(!savedB64){
+    try{savedB64=localStorage.getItem(SQL_SNAP_KEY)||""}catch(e){}
+   }
+   const bytes=importSqlBytes(savedB64);
+   SQL_DB=bytes?new SQL.Database(bytes):new SQL.Database();
+   SQL_DB.run("CREATE TABLE IF NOT EXISTS works (id INTEGER PRIMARY KEY, u INTEGER, sd TEXT, shift TEXT, ts TEXT, data TEXT); CREATE INDEX IF NOT EXISTS idx_works_sd ON works(sd);");
+   await persistSqlSnapshot();
+   ENGINE="sqljs";
+   return true;
+  }catch(e){
+   SQL_DB=null;
+  }
+ }
+ return _baseDbOpen();
+};
+
+const _baseDbAll=dbAll;
+dbAll=async function(){
+ if(ENGINE==="sqljs"&&SQL_DB)return sqlRows();
+ return _baseDbAll();
+};
+
+const _basePutWork=putWork;
+putWork=async function(e){
+ if(ENGINE==="sqljs"&&SQL_DB){
+  SQL_DB.run("INSERT OR REPLACE INTO works (id, u, sd, shift, ts, data) VALUES (?, ?, ?, ?, ?, ?)",[
+   e.id,e.u||1,e.sd||"",e.shift||"",e.ts||"",JSON.stringify(e)
+  ]);
+  await persistSqlSnapshot();
+  return;
+ }
+ return _basePutWork(e);
+};
+
+const _baseDelWork=delWork;
+delWork=async function(id){
+ if(ENGINE==="sqljs"&&SQL_DB){
+  SQL_DB.run("DELETE FROM works WHERE id = ?",[id]);
+  await persistSqlSnapshot();
+  return;
+ }
+ return _baseDelWork(id);
+};
+
+const _baseBulk=bulk;
+bulk=async function(rows){
+ if(ENGINE==="sqljs"&&SQL_DB){
+  SQL_DB.run("BEGIN TRANSACTION");
+  try{
+   for(const e of (rows||[])){
+    SQL_DB.run("INSERT OR REPLACE INTO works (id, u, sd, shift, ts, data) VALUES (?, ?, ?, ?, ?, ?)",[
+     e.id,e.u||1,e.sd||"",e.shift||"",e.ts||"",JSON.stringify(e)
+    ]);
+   }
+   SQL_DB.run("COMMIT");
+  }catch(err){
+   SQL_DB.run("ROLLBACK");
+   throw err;
+  }
+  await persistSqlSnapshot();
+  return;
+ }
+ return _baseBulk(rows);
+};
+
+const _baseClearWorks=clearWorks;
+clearWorks=async function(){
+ if(ENGINE==="sqljs"&&SQL_DB){
+  SQL_DB.run("DELETE FROM works");
+  await persistSqlSnapshot();
+  return;
+ }
+ return _baseClearWorks();
+};
+
 init();
 </script></body></html>
