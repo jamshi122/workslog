@@ -2,7 +2,10 @@
   "appId": "com.jamshisolutions.workslog",
   "appName": "Works Log",
   "webDir": "www",
-  "server": {
-    "androidScheme": "https"
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorSQLite": { "androidIsEncryption": false }
   }
 }
