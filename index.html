@@ -233,8 +233,10 @@ async function bulk(rows){
 }
 const putMeta=(k,v)=>ENGINE==="sqlite"?sqRun("INSERT OR REPLACE INTO meta(k,v) VALUES (?,?)",[k,JSON.stringify(v)]).catch(()=>{}):ENGINE==="idb"?tx("meta","readwrite",s=>s.put(v,k)).catch(()=>{}):Promise.resolve();
 const clearWorks=()=>ENGINE==="sqlite"?sqRun("DELETE FROM works"):ENGINE==="idb"?tx("works","readwrite",s=>s.clear()):Promise.resolve();
-const save=()=>putMeta("cu",CU);
-const saveMt=()=>putMeta("mt",S.mt);
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
+const save=()=>{CU._t=Date.now();lsSet("wl_cu",CU);return putMeta("cu",CU)};
+const saveMt=()=>{S.mt._t=Date.now();lsSet("wl_mt",S.mt);return putMeta("mt",S.mt)};
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3400)}
 
 /* ---- shifts ---- */
@@ -276,6 +278,7 @@ async function init(){
  let rows=[],cu=null,mt=null;
  if(ok){try{rows=await dbAll();cu=await dbGetMeta("cu");mt=await dbGetMeta("mt")}catch(e){ENGINE="";toast("Could not read the database. Changes will not be saved.")}}
  else toast("Database unavailable: data will not persist");
+ {const lm=lsGet("wl_mt"),lc=lsGet("wl_cu");if(lm&&(!mt||(lm._t||0)>(mt._t||0)))mt=lm;if(lc&&(!cu||(lc._t||0)>(cu._t||0)))cu=lc}
  if(mt)Object.assign(S.mt,mt);
  const fresh=!mt;
  if(S.mt.theme&&S.mt.theme!=="auto"&&document.documentElement.setAttribute)document.documentElement.setAttribute("data-theme",S.mt.theme);
@@ -628,7 +631,7 @@ function cp(t){const o=$("#out");if(o){o.value=t;o.select()}try{navigator.clipbo
 function set(){
  const last=S.mt.last?fmt(S.mt.last):"never";
  return `<h1>Data</h1>
- <div class="g2"><div class="card"><b>💾 Local database</b><div class="meta">${ENGINE==="sqlite"?"Stored in this app’s own SQLite database on this phone. It is not browser storage.":ENGINE==="idb"?"Stored in this app’s private database on this phone (inside the installed app). Works offline.":"Database unavailable."}<br>Deleting the app deletes its data. Use Google Sheets backup or Download full backup to keep a copy.<br>${S.data.length} works · ${Object.keys(F).length} flights · ${Object.keys(R).length} registrations</div></div>
+ <div class="g2"><div class="card"><b>💾 Local database</b><div class="meta">${ENGINE==="sqlite"?"Stored in this app’s own SQLite database on this phone. It is not browser storage.":ENGINE==="idb"?"Stored in this app’s private database on this phone (inside the installed app). Works offline.":"Database unavailable."}<br>Deleting the app deletes its data. Use Google Sheets backup or Download full backup to keep a copy.<br>${S.data.length} works · ${Object.keys(F).length} flights · ${Object.keys(R).length} registrations<br>Storage in use: <b style="color:var(--tx)">${ENGINE||"none"}</b>${NATIVE&&ENGINE!=="sqlite"&&SQERR?" (SQLite plugin problem: "+esc(SQERR)+")":""}</div></div>
  <div class="card"><b>📗 Google Sheets backup</b><div class="meta">${S.mt.cloud&&S.mt.sheetUrl?"On · last sync "+last:"Off (optional)"}${S.msg?"<br>"+esc(S.msg):""}<br>Photos stay on this phone.</div>
  <label>Apps Script web app URL</label><input id="shurl" value="${esc(S.mt.sheetUrl||"")}" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off" spellcheck="false">
  <button class="btn" onclick="sheetSave()" ${S.syncing?"disabled":""}>${S.syncing?"Syncing…":"Save and sync now"}</button>${S.mt.cloud?`<button class="btn sec" onclick="cloudOff()">Turn off</button>`:""}</div></div>
@@ -639,6 +642,7 @@ function set(){
  <h2>Reports</h2><div class="card"><div class="meta">Full report of any shift day: print it, save it as a file, or copy it as text.</div><button class="btn" onclick="repOpen()">🖨 Open report (yesterday)</button></div>
  <h2>Export and backup</h2><div class="card"><div class="g2" style="gap:8px"><button class="btn" style="margin:0" onclick="doBackup('csv')">Download CSV (Google Sheets / Excel)</button><button class="btn sec" style="margin:0" onclick="doBackup('json')">Download full backup</button></div><textarea class="big" id="out" readonly style="margin-top:10px;display:none"></textarea>
  <div class="meta" style="margin-top:12px">Last backup: ${ago(lastBackup())}. The full backup file restores everything. The CSV is for Excel or Google Sheets.</div><label>Backup reminder</label><div class="seg">${["off","daily","weekly"].map(t=>`<button class="chip ${(S.mt.rem||"weekly")===t?"on":""}" style="${(S.mt.rem||"weekly")===t?"background:var(--ac)":""}" onclick="setRem('${t}')">${t[0].toUpperCase()+t.slice(1)}</button>`).join("")}</div></div>
+ <h2>SQLite database file</h2><div class="card"><div class="meta">A real database file (.sqlite) of all your works. Open it on a PC with DB Browser for SQLite. Photos are not included.</div><button class="btn" onclick="exportSqlite()">Download SQLite database (.sqlite)</button><label>Restore from a .sqlite file</label><input type="file" accept=".sqlite,.db,.sqlite3,application/octet-stream" onchange="restoreSqliteFile(this)"></div>
  <h2>Restore backup</h2><div class="card"><input type="file" accept=".json,application/json" onchange="restoreFile(this)"></div>
  <button class="btn sec" style="color:#d33" onclick="eraseLocal()">Erase works on this device</button>`;
 }
@@ -814,7 +818,7 @@ function ownerTools(){
 function loadCodes(){}
 
 /* ---- updates ---- */
-const BUILD="2026-11-16g";
+const BUILD="2026-11-16h";
 const REMOTE_URL="https://jamshi122.github.io/workslog/",APK_URL="https://github.com/jamshi122/workslog/releases/download/apk-latest/app-debug.apk";
 let _upBusy=false;
 function newBadge(on){const b=document.getElementById("updbtn");if(b)b.classList.toggle("new",!!on)}
@@ -1151,9 +1155,62 @@ function saveAirEdit(){
  if(!c){toast("Enter the city");return}
  const full=c+(y?" - "+y:"");I[k]=full;CU.I[k]=full;save();askFix([],[k]);S.ae=null;render();toast("Saved ✓");
 }
+
+/* ---- real SQLite file (sql.js is hosted with the app: sql-wasm.js + sql-wasm.wasm) ---- */
+let _sqlP=null;
+function loadSql(){
+ if(_sqlP)return _sqlP;
+ _sqlP=new Promise((res,rej)=>{
+  const go=()=>initSqlJs({locateFile:f=>f}).then(res,rej);
+  if(typeof initSqlJs==="function")return go();
+  const s=document.createElement("script");s.src="sql-wasm.js";s.onload=go;s.onerror=()=>rej(new Error("sql-wasm.js was not found next to index.html"));document.head.appendChild(s);
+ }).catch(e=>{_sqlP=null;throw e});
+ return _sqlP;
+}
+async function sqliteBytes(){
+ const SQL=await loadSql(),db=new SQL.Database();
+ db.run("CREATE TABLE works(id INTEGER PRIMARY KEY,created TEXT,shift_date TEXT,shift TEXT,flight TEXT,dep_flight TEXT,reg TEXT,aircraft TEXT,airline TEXT,route TEXT,city TEXT,bay TEXT,jobs TEXT,equipment TEXT,arrival TEXT,departure TEXT,notes TEXT,data TEXT)");
+ db.run("CREATE TABLE meta(k TEXT PRIMARY KEY,v TEXT)");
+ const st=db.prepare("INSERT OR REPLACE INTO works VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+ db.run("BEGIN");
+ S.data.forEach(e=>{const o=Object.assign({},e);delete o.photos;st.run([e.id,e.ts||"",e.sd||"",e.shift||"",e.flight||"",e.flight2||"",e.reg||"",e.type||"",e.airline||"",e.iata||"",e.city||"",bayOf(e),jobs(e),eqs(e),e.arr||"",e.dep||"",e.notes||"",JSON.stringify(o)])});
+ db.run("COMMIT");st.free();
+ const mp=db.prepare("INSERT OR REPLACE INTO meta VALUES (?,?)");
+ mp.run(["lists",JSON.stringify(CU)]);mp.run(["exported",new Date().toISOString()]);mp.free();
+ const b=db.export();db.close();return b;
+}
+async function dlBin(name,bytes,type){
+ try{
+  if(NATIVE){
+   let bin="";for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+   const w=await plug("Filesystem").writeFile({path:name,data:btoa(bin),directory:"CACHE"});await plug("Share").share({title:name,url:w.uri});return true;
+  }
+  const file=new File([bytes],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type}));a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast("Saved ✓");return true;
+ }catch(e){if((e&&e.name==="AbortError")||/cancel/i.test(String(e&&e.message||e)))return false;toast("Could not save the file");return false}
+}
+async function exportSqlite(){
+ try{toast("Building the database…");const b=await sqliteBytes();if(await dlBin("works-"+dkey(new Date())+".sqlite",b,"application/vnd.sqlite3")){S.mt.lbk=Date.now();saveMt();render()}}
+ catch(e){toast("Could not build the database: "+((e&&e.message)||e))}
+}
+function restoreSqliteFile(el){
+ const f=el.files[0];if(!f)return;
+ const r=new FileReader();
+ r.onload=async()=>{
+  try{
+   const SQL=await loadSql(),db=new SQL.Database(new Uint8Array(r.result)),res=db.exec("SELECT data FROM works"),d=[];
+   if(res[0])res[0].values.forEach(v=>{try{d.push(JSON.parse(v[0]))}catch(e){}});
+   let c={};const m=db.exec("SELECT v FROM meta WHERE k='lists'");if(m[0]&&m[0].values[0])try{c=JSON.parse(m[0].values[0][0])}catch(e){}
+   db.close();restoreText(JSON.stringify({d,c}));
+  }catch(e){toast("Could not read that database file")}
+ };
+ r.readAsArrayBuffer(f);
+}
 function setTheme(t){S.mt.theme=t;const r=document.documentElement;if(r.setAttribute){t==="auto"?r.removeAttribute("data-theme"):r.setAttribute("data-theme",t)}saveMt();render()}
 function about(){
- return `<div style="text-align:center;padding:10px 0">${logo(96)}<h1 style="margin:10px 0 0">Works Log</h1><div class="meta">by <b>Jamshi Solutions</b> · Version 2.0</div>${S.mt.act?`<div class="meta">Activated for ${esc(S.mt.act.name||"")}</div>`:""}</div>
+ return `<div style="text-align:center;padding:10px 0">${logo(96)}<h1 style="margin:10px 0 0">Works Log</h1><div class="meta">by <b>Jamshi Solutions</b> · Version 2.1</div>${S.mt.act?`<div class="meta">Activated for ${esc(S.mt.act.name||"")}</div>`:""}</div>
  <div class="cert"><div class="cin"><div class="cs">CERTIFICATE OF AUTHENTICITY</div><div class="cl"><span></span>✦<span></span></div>
  <div class="ct">This is to certify that</div><div class="cn">Works Log</div><div class="ct">is an original application designed and developed by</div><div class="cn" style="font-size:26px;color:var(--ac)">Jamshi Solutions</div>
  <div class="cmeta"><div><small>Certificate no.</small><b>JS-WL-2026-001</b></div><div><small>Issued</small><b>14 Nov 2026</b></div><div><small>Edition</small><b>Version 1.0</b></div></div>
