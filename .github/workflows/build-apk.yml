@@ -40,6 +40,8 @@ jobs:
           [ -f activation.json ] && cp activation.json www/ || true
           [ -f manifest.webmanifest ] && cp manifest.webmanifest www/ || true
           [ -f sw.js ] && cp sw.js www/ || true
+          [ -f sql-wasm.js ] && cp sql-wasm.js www/ || true
+          [ -f sql-wasm.wasm ] && cp sql-wasm.wasm www/ || true
           cp *.png www/ 2>/dev/null || true
 
       - name: Install packages and create the Android project
